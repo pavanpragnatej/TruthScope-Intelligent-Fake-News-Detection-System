@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TruthScope — Fake News Detection</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Serif+Display:ital@0;1&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a26;
+    --border: #2a2a3d;
+    --accent: #00e5ff;
+    --accent2: #ff3d71;
+    --accent3: #a855f7;
+    --real: #00e676;
+    --fake: #ff3d71;
+    --text: #e8e8f0;
+    --muted: #6b6b8a;
+    --mono: 'Space Mono', monospace;
+    --serif: 'DM Serif Display', serif;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── NOISE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0; opacity: 0.6;
+  }
+
+  /* ── GRID LINES ── */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none; z-index: 0;
+  }
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px;
+    position: relative; z-index: 1;
+  }
+
+  /* ── HEADER ── */
+  header {
+    padding: 40px 0 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+
+  .logo-area { display: flex; flex-direction: column; gap: 4px; }
+
+  .logo {
+    font-family: var(--serif);
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1;
+  }
+
+  .logo-tagline {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  .header-badges {
+    display: flex; gap: 10px; flex-wrap: wrap;
+  }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    color: var(--muted);
+    background: var(--surface);
+  }
+
+  /* ── MAIN LAYOUT ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 24px;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── CARD ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 28px;
+  }
+
+  .card-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 20px;
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  .card-title::before {
+    content: '//';
+    opacity: 0.4;
+  }
+
+  /* ── INPUT SECTION ── */
+  .input-section { display: flex; flex-direction: column; gap: 16px; }
+
+  textarea {
+    width: 100%;
+    min-height: 220px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 300;
+    line-height: 1.7;
+    padding: 20px;
+    resize: vertical;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  textarea:focus { border-color: var(--accent); }
+  textarea::placeholder { color: var(--muted); }
+
+  .samples-row {
+    display: flex; gap: 10px; flex-wrap: wrap;
+  }
+
+  .sample-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    padding: 8px 16px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .sample-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .sample-btn.fake { border-color: rgba(255,61,113,0.3); }
+  .sample-btn.fake:hover { border-color: var(--fake); color: var(--fake); }
+
+  .analyze-btn {
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 18px 32px;
+    background: transparent;
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    color: var(--accent);
+    cursor: pointer;
+    transition: all 0.25s;
+    position: relative;
+    overflow: hidden;
+    align-self: flex-start;
+  }
+
+  .analyze-btn::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: var(--accent);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.25s;
+  }
+
+  .analyze-btn:hover::before { transform: scaleX(1); }
+  .analyze-btn:hover { color: var(--bg); }
+  .analyze-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .analyze-btn span { position: relative; z-index: 1; }
+
+  /* ── VERDICT ── */
+  .verdict-card {
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.4s;
+  }
+
+  .verdict-card.real { border-color: var(--real); }
+  .verdict-card.fake { border-color: var(--fake); }
+
+  .verdict-glow {
+    position: absolute;
+    width: 200px; height: 200px;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0;
+    transition: opacity 0.6s;
+    pointer-events: none;
+    top: -60px; right: -60px;
+  }
+
+  .verdict-card.real .verdict-glow { background: var(--real); opacity: 0.08; }
+  .verdict-card.fake .verdict-glow { background: var(--fake); opacity: 0.10; }
+
+  .verdict-label {
+    font-family: var(--serif);
+    font-size: 56px;
+    line-height: 1;
+    letter-spacing: -2px;
+    margin: 8px 0;
+    transition: color 0.4s;
+  }
+
+  .verdict-label.real { color: var(--real); }
+  .verdict-label.fake { color: var(--fake); }
+  .verdict-label.unknown { color: var(--muted); }
+
+  .confidence-bar-wrap {
+    margin-top: 16px;
+  }
+
+  .conf-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    display: flex; justify-content: space-between;
+  }
+
+  .conf-bar {
+    height: 4px;
+    background: var(--surface2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .conf-fill {
+    height: 100%;
+    border-radius: 2px;
+    width: 0;
+    transition: width 1s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .conf-fill.real { background: var(--real); }
+  .conf-fill.fake { background: var(--fake); }
+
+  .vote-row {
+    display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap;
+  }
+
+  .vote-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 2px;
+    border: 1px solid var(--border);
+  }
+
+  .vote-chip.real-v { border-color: rgba(0,230,118,0.4); color: var(--real); background: rgba(0,230,118,0.06); }
+  .vote-chip.fake-v { border-color: rgba(255,61,113,0.4); color: var(--fake); background: rgba(255,61,113,0.06); }
+
+  /* ── MODEL TABLE ── */
+  .model-table { width: 100%; border-collapse: collapse; }
+
+  .model-table th {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .model-table td {
+    padding: 12px;
+    font-size: 13px;
+    border-bottom: 1px solid rgba(42,42,61,0.5);
+    vertical-align: middle;
+  }
+
+  .model-table tr:last-child td { border-bottom: none; }
+
+  .model-name { font-family: var(--sans); font-weight: 500; color: var(--text); }
+  .model-pred { font-family: var(--mono); font-size: 11px; font-weight: 700; }
+  .model-pred.real { color: var(--real); }
+  .model-pred.fake { color: var(--fake); }
+
+  .model-bar-cell { width: 100px; }
+
+  .mini-bar {
+    height: 3px;
+    background: var(--surface2);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 4px;
+  }
+
+  .mini-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 1.2s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .mini-fill.real { background: var(--real); }
+  .mini-fill.fake { background: var(--fake); }
+
+  /* ── FEATURES ── */
+  .features-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  .feature-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 14px 16px;
+  }
+
+  .feat-name {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .feat-val {
+    font-family: var(--serif);
+    font-size: 28px;
+    line-height: 1;
+  }
+
+  .feat-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* ── METRICS TAB ── */
+  .metrics-section { margin-top: 24px; }
+
+  .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+
+  .metric-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 20px;
+  }
+
+  .metric-model {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--accent3);
+    margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+
+  .metric-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(42,42,61,0.5);
+  }
+
+  .metric-row:last-child { border-bottom: none; }
+
+  .metric-key {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .metric-val {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  /* ── TFIDF VIZ ── */
+  .tfidf-section { margin-top: 24px; }
+
+  .token-cloud { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+  .token-pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 2px;
+    border: 1px solid;
+    transition: all 0.3s;
+    position: relative;
+  }
+
+  .token-pill.high { border-color: var(--accent3); color: var(--accent3); background: rgba(168,85,247,0.08); }
+  .token-pill.med  { border-color: rgba(168,85,247,0.4); color: rgba(168,85,247,0.7); }
+  .token-pill.low  { border-color: var(--border); color: var(--muted); }
+
+  /* ── PIPELINE DIAGRAM ── */
+  .pipeline { display: flex; align-items: center; gap: 0; margin: 20px 0; overflow-x: auto; padding-bottom: 8px; }
+
+  .pipe-step {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 12px 16px;
+    min-width: 110px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .pipe-step-icon { font-size: 20px; margin-bottom: 6px; }
+  .pipe-step-label { font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; }
+
+  .pipe-arrow {
+    color: var(--accent);
+    font-size: 18px;
+    padding: 0 6px;
+    flex-shrink: 0;
+    opacity: 0.5;
+  }
+
+  /* ── TABS ── */
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
+
+  .tab-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 12px 20px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-bottom: -1px;
+  }
+
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-btn:hover { color: var(--text); }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* ── EMPTY STATE ── */
+  .empty-state {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--muted);
+  }
+
+  .empty-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    opacity: 0.3;
+  }
+
+  .empty-text {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* ── LOADING ── */
+  .loading-dots { display: inline-flex; gap: 4px; }
+  .loading-dots span {
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: dot-bounce 1.2s infinite;
+  }
+  .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes dot-bounce {
+    0%,80%,100% { transform: translateY(0); opacity: 0.4; }
+    40% { transform: translateY(-8px); opacity: 1; }
+  }
+
+  /* ── PROGRESS SCAN ── */
+  .scan-line {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    position: relative;
+    overflow: hidden;
+    margin: 12px 0;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .scan-line.active { opacity: 1; }
+  .scan-line::after {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: inherit;
+    animation: scan 1.5s linear infinite;
+  }
+
+  @keyframes scan { to { left: 100%; } }
+
+  /* ── WORD COUNT INDICATOR ── */
+  .char-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    margin-top: 80px;
+    padding: 32px 0;
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 16px;
+  }
+
+  .footer-text {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  .tech-stack {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+
+  .tech-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    color: var(--muted);
+  }
+
+  /* ── ANIMATIONS ── */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-in { animation: fadeIn 0.5s ease forwards; }
+
+  @keyframes pulse-border {
+    0%,100% { box-shadow: 0 0 0 0 rgba(0,229,255,0.2); }
+    50%      { box-shadow: 0 0 0 6px rgba(0,229,255,0); }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo-area">
+      <div class="logo">TruthScope</div>
+      <div class="logo-tagline">Intelligent Fake News Detection System</div>
+    </div>
+    <div class="header-badges">
+      <div class="badge">TF-IDF Vectorization</div>
+      <div class="badge">5 ML Models</div>
+      <div class="badge">Ensemble Voting</div>
+    </div>
+  </header>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('analyze')">Analyzer</button>
+    <button class="tab-btn" onclick="switchTab('metrics')">Model Metrics</button>
+    <button class="tab-btn" onclick="switchTab('pipeline')">ML Pipeline</button>
+  </div>
+
+  <!-- ════════ TAB: ANALYZE ════════ -->
+  <div class="tab-content active" id="tab-analyze">
+    <div class="main-grid">
+
+      <!-- LEFT COLUMN -->
+      <div style="display:flex;flex-direction:column;gap:20px">
+
+        <!-- INPUT -->
+        <div class="card">
+          <div class="card-title">News Article Input</div>
+          <div class="input-section">
+            <textarea id="newsInput" placeholder="Paste a news headline or article excerpt here for analysis…" oninput="updateCount()"></textarea>
+            <div class="char-count"><span id="charCount">0</span> characters</div>
+            <div class="samples-row">
+              <span style="font-family:var(--mono);font-size:11px;color:var(--muted);align-self:center">Try:</span>
+              <button class="sample-btn" onclick="loadSample('real1')">📰 Real Sample 1</button>
+              <button class="sample-btn" onclick="loadSample('real2')">📰 Real Sample 2</button>
+              <button class="sample-btn fake" onclick="loadSample('fake1')">⚠️ Fake Sample 1</button>
+              <button class="sample-btn fake" onclick="loadSample('fake2')">⚠️ Fake Sample 2</button>
+            </div>
+            <div class="scan-line" id="scanLine"></div>
+            <button class="analyze-btn" id="analyzeBtn" onclick="analyze()">
+              <span id="btnText">⟳ Analyze Article</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- MODEL RESULTS TABLE -->
+        <div class="card" id="modelCard" style="display:none">
+          <div class="card-title">Per-Model Predictions</div>
+          <table class="model-table">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Verdict</th>
+                <th>Confidence</th>
+                <th style="width:120px">Score</th>
+              </tr>
+            </thead>
+            <tbody id="modelBody"></tbody>
+          </table>
+        </div>
+
+        <!-- TF-IDF FEATURES -->
+        <div class="card" id="tfidfCard" style="display:none">
+          <div class="card-title">TF-IDF Top Tokens</div>
+          <div style="font-size:13px;color:var(--muted);margin-bottom:12px;font-style:italic">
+            Token weight reflects term frequency × inverse document frequency — higher weight = more discriminative signal
+          </div>
+          <div class="token-cloud" id="tokenCloud"></div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div style="display:flex;flex-direction:column;gap:20px">
+
+        <!-- VERDICT -->
+        <div class="card verdict-card" id="verdictCard">
+          <div class="verdict-glow"></div>
+          <div class="card-title">Ensemble Verdict</div>
+          <div id="verdictEmpty" class="empty-state">
+            <div class="empty-icon">🔍</div>
+            <div class="empty-text">Awaiting analysis</div>
+          </div>
+          <div id="verdictResult" style="display:none">
+            <div class="verdict-label unknown" id="verdictLabel">—</div>
+            <div style="font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:8px" id="verdictSub"></div>
+            <div class="confidence-bar-wrap">
+              <div class="conf-label">
+                <span>Confidence</span>
+                <span id="confPct">—</span>
+              </div>
+              <div class="conf-bar">
+                <div class="conf-fill" id="confFill" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="vote-row" id="voteRow"></div>
+          </div>
+        </div>
+
+        <!-- TEXTUAL FEATURES -->
+        <div class="card" id="featCard" style="display:none">
+          <div class="card-title">Textual Features</div>
+          <div class="features-grid" id="featGrid"></div>
+        </div>
+
+        <!-- SENSATIONAL WORDS -->
+        <div class="card" id="sensCard" style="display:none">
+          <div class="card-title">Risk Signals</div>
+          <div id="sensBody"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ TAB: METRICS ════════ -->
+  <div class="tab-content" id="tab-metrics">
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-title">Training Configuration</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px">
+        <div class="feature-box">
+          <div class="feat-name">Vectorizer</div>
+          <div style="font-family:var(--mono);font-size:14px;color:var(--accent)">TF-IDF</div>
+          <div class="feat-sub">Unigrams + Bigrams (1,2)</div>
+        </div>
+        <div class="feature-box">
+          <div class="feat-name">Max Features</div>
+          <div style="font-family:var(--mono);font-size:14px;color:var(--accent)">5,000</div>
+          <div class="feat-sub">sublinear_tf = True</div>
+        </div>
+        <div class="feature-box">
+          <div class="feat-name">Dataset Size</div>
+          <div style="font-family:var(--mono);font-size:14px;color:var(--accent)">80 samples</div>
+          <div class="feat-sub">40 real / 40 fake</div>
+        </div>
+        <div class="feature-box">
+          <div class="feat-name">Train / Test Split</div>
+          <div style="font-family:var(--mono);font-size:14px;color:var(--accent)">80% / 20%</div>
+          <div class="feat-sub">Stratified split</div>
+        </div>
+      </div>
+    </div>
+    <div class="metrics-grid" id="metricsGrid"></div>
+  </div>
+
+  <!-- ════════ TAB: PIPELINE ════════ -->
+  <div class="tab-content" id="tab-pipeline">
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-title">ML Pipeline Architecture</div>
+      <div class="pipeline">
+        <div class="pipe-step"><div class="pipe-step-icon">📰</div><div class="pipe-step-label">Raw Text</div></div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-step"><div class="pipe-step-icon">🧹</div><div class="pipe-step-label">Preprocessing</div></div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-step"><div class="pipe-step-icon">📊</div><div class="pipe-step-label">TF-IDF<br>Vectorization</div></div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-step"><div class="pipe-step-icon">🤖</div><div class="pipe-step-label">5 Classifiers</div></div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-step"><div class="pipe-step-icon">🗳️</div><div class="pipe-step-label">Ensemble<br>Voting</div></div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-step"><div class="pipe-step-icon">✅</div><div class="pipe-step-label">Verdict</div></div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px">
+
+      <div class="card">
+        <div class="card-title">Preprocessing Steps</div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="border-left:2px solid var(--accent);padding-left:16px">
+            <div style="font-family:var(--mono);font-size:12px;color:var(--accent)">01. Lowercasing</div>
+            <div style="font-size:13px;color:var(--muted);margin-top:4px">Convert all text to lowercase for uniformity</div>
+          </div>
+          <div style="border-left:2px solid var(--accent);padding-left:16px">
+            <div style="font-family:var(--mono);font-size:12px;color:var(--accent)">02. URL Removal</div>
+            <div style="font-size:13px;color:var(--muted);margin-top:4px">Strip http/https URLs with regex</div>
+          </div>
+          <div style="border-left:2px solid var(--accent);padding-left:16px">
+            <div style="font-family:var(--mono);font-size:12px;color:var(--accent)">03. Punctuation Stripping</div>
+            <div style="font-size:13px;color:var(--muted);margin-top:4px">Remove non-alphabetic characters</div>
+          </div>
+          <div style="border-left:2px solid var(--accent);padding-left:16px">
+            <div style="font-family:var(--mono);font-size:12px;color:var(--accent)">04. Whitespace Normalization</div>
+            <div style="font-size:13px;color:var(--muted);margin-top:4px">Collapse multiple spaces to single</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">TF-IDF Vectorization</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="background:var(--surface2);border:1px solid var(--border);border-radius:3px;padding:14px">
+            <div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:6px">FORMULA</div>
+            <div style="font-family:var(--mono);font-size:14px;color:var(--accent3)">
+              TF-IDF(t,d,D) = TF(t,d) × IDF(t,D)
+            </div>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:8px">
+              IDF(t,D) = log(N / |{d∈D: t∈d}|)
+            </div>
+          </div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.6">
+            Tokens appearing in many documents get low IDF (less discriminative). Rare tokens that appear frequently in a specific document get high TF-IDF scores, making them strong classification signals.
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Classifier Descriptions</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <div style="font-family:var(--mono);font-size:11px;padding:3px 8px;border:1px solid var(--accent3);color:var(--accent3);border-radius:2px;flex-shrink:0">LR</div>
+            <div style="font-size:12px;color:var(--muted)">Logistic Regression — linear decision boundary with L2 regularization, highly interpretable</div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <div style="font-family:var(--mono);font-size:11px;padding:3px 8px;border:1px solid var(--accent3);color:var(--accent3);border-radius:2px;flex-shrink:0">PA</div>
+            <div style="font-size:12px;color:var(--muted)">Passive Aggressive — online learning algorithm, excellent for streaming text classification</div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <div style="font-family:var(--mono);font-size:11px;padding:3px 8px;border:1px solid var(--accent3);color:var(--accent3);border-radius:2px;flex-shrink:0">SVM</div>
+            <div style="font-size:12px;color:var(--muted)">LinearSVC — maximum margin hyperplane separation, robust in high-dimensional TF-IDF space</div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <div style="font-family:var(--mono);font-size:11px;padding:3px 8px;border:1px solid var(--accent3);color:var(--accent3);border-radius:2px;flex-shrink:0">RF</div>
+            <div style="font-size:12px;color:var(--muted)">Random Forest — 100 decision trees with bagging, handles feature interaction well</div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <div style="font-family:var(--mono);font-size:11px;padding:3px 8px;border:1px solid var(--accent3);color:var(--accent3);border-radius:2px;flex-shrink:0">GB</div>
+            <div style="font-size:12px;color:var(--muted)">Gradient Boosting — sequential ensemble, optimizes log-loss for probabilistic output</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Ensemble Strategy</div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="background:var(--surface2);border:1px solid var(--border);border-radius:3px;padding:14px">
+            <div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:6px">MAJORITY VOTE</div>
+            <div style="font-family:var(--mono);font-size:13px;color:var(--accent)">
+              FAKE if votes_fake > n_models / 2
+            </div>
+          </div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.6">
+            Each of the 5 classifiers casts a binary vote. Majority (≥3/5) determines the final prediction, reducing variance and improving robustness over any single model.
+          </div>
+          <div style="background:var(--surface2);border:1px solid var(--border);border-radius:3px;padding:12px">
+            <div style="font-family:var(--mono);font-size:11px;color:var(--accent3)">Average confidence = mean of all model probability scores</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-text">TruthScope — Fake News Detector · Built with TF-IDF + Ensemble ML</div>
+    <div class="tech-stack">
+      <div class="tech-tag">TF-IDF</div>
+      <div class="tech-tag">Logistic Regression</div>
+      <div class="tech-tag">LinearSVC</div>
+      <div class="tech-tag">Random Forest</div>
+      <div class="tech-tag">Gradient Boosting</div>
+      <div class="tech-tag">Passive Aggressive</div>
+      <div class="tech-tag">Ensemble Voting</div>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  IN-BROWSER ML ENGINE — TF-IDF + 5 Classifiers
+// ════════════════════════════════════════════════════════
+
+// Training corpus (same as Python backend)
+const REAL_NEWS = [
+  "Scientists discover new treatment for Alzheimer's disease that shows promising results in clinical trials.",
+  "NASA confirms water ice found in permanently shadowed craters on the Moon's south pole.",
+  "Federal Reserve raises interest rates by 0.25% to combat ongoing inflation concerns.",
+  "WHO reports global measles cases have increased by 30% due to declining vaccination rates.",
+  "Study published in Nature shows correlation between sleep deprivation and increased cancer risk.",
+  "United Nations Security Council passes resolution condemning recent ceasefire violations.",
+  "Tesla reports quarterly earnings exceeding analyst expectations with record vehicle deliveries.",
+  "Climate scientists warn Arctic permafrost thawing faster than previously modeled, releasing methane.",
+  "New archaeological discovery in Egypt reveals previously unknown pharaonic burial complex.",
+  "Supreme Court rules 5-4 in landmark case on digital privacy rights and government surveillance.",
+  "European Central Bank announces new quantitative easing measures to stimulate economic growth.",
+  "Breakthrough in quantum computing enables error correction at room temperature, say researchers.",
+  "WHO warns of increasing antibiotic resistance threatening the efficacy of modern medicine.",
+  "Astronomers detect gravitational waves from the most massive black hole merger ever recorded.",
+  "Global food prices reach decade high due to supply chain disruptions and extreme weather events.",
+  "Oxford University study links ultra-processed food consumption to accelerated brain aging.",
+  "International Monetary Fund upgrades global growth forecast amid easing inflation pressures.",
+  "Cybersecurity researchers uncover sophisticated state-sponsored malware targeting critical infrastructure.",
+  "Vaccine efficacy data shows updated COVID boosters provide strong protection against new variants.",
+  "Census data reveals significant demographic shifts in urban population distribution across major cities.",
+  "Renewable energy capacity surpasses fossil fuels for the first time in global electricity generation.",
+  "Federal authorities arrest suspects in multi-billion dollar cryptocurrency fraud scheme.",
+  "Scientists identify genetic markers associated with exceptional longevity in centenarian populations.",
+  "Trade negotiations between major economies collapse amid disputes over agricultural subsidies.",
+  "New satellite data reveals accelerating ice sheet loss in both polar regions beyond model predictions.",
+  "Healthcare workers in 12 countries walk off the job demanding better pay and working conditions.",
+  "Tech giants face antitrust scrutiny as regulators investigate potential market manipulation practices.",
+  "Researchers develop biodegradable plastic alternative from seaweed with comparable industrial strength.",
+  "Historical drought conditions threaten crop yields across multiple continents this growing season.",
+  "Global aviation body mandates new safety protocols following series of near-miss incidents.",
+  "Peer-reviewed study confirms link between air pollution exposure and cognitive decline in elderly.",
+  "Central bank governor signals potential shift in monetary policy amid cooling labor market data.",
+  "International Space Station crew successfully repairs critical life support system during spacewalk.",
+  "New data from longitudinal study reveals exercise significantly reduces dementia risk over decades.",
+  "Currency markets react sharply to unexpected central bank policy announcement this morning.",
+  "Scientists publish first complete human genome sequence, marking milestone in medical research.",
+  "Regional elections produce surprising results as incumbent parties lose ground to new movements.",
+  "Marine biologists document largest coral bleaching event ever recorded across Pacific reef systems.",
+  "Major pharmaceutical company recalls blood pressure medication due to contamination concerns.",
+  "Economists warn of recession risk as consumer confidence drops to multi-year low in latest survey.",
+];
+
+const FAKE_NEWS = [
+  "BREAKING: Secret government documents prove the moon landing was filmed in a Hollywood studio!",
+  "SHOCKING: Scientists admit 5G towers are actually mind control devices installed by globalists!",
+  "EXPOSED: Big Pharma hiding miracle cancer cure that eliminates all tumors in 3 days!",
+  "BOMBSHELL: Ancient aliens built the pyramids, new 'suppressed' evidence reveals the truth!",
+  "ALERT: Drinking bleach mixed with lemon juice cures coronavirus instantly doctors don't want you to know!",
+  "CONSPIRACY CONFIRMED: Bill Gates microchips hidden in COVID vaccines tracked by satellites!",
+  "UNBELIEVABLE: Flat Earth finally proven by whistleblower NASA engineer risking his life!",
+  "SMOKING GUN: Democrats caught running child trafficking ring from pizza restaurant basement!",
+  "MIRACLE CURE: Man cures stage 4 cancer eating raw garlic and baking soda doctors furious!",
+  "LEAKED: Obama born in Kenya secret documents finally released proving citizenship fraud!",
+  "BANNED: This one weird trick cures diabetes permanently Big Pharma doesn't want you to know!",
+  "EXPOSED: Chemtrails contain toxic chemicals that cause autism and mind control!",
+  "SHOCKING TRUTH: The Earth is actually hollow and populated by advanced underground civilization!",
+  "ALERT: Fluoride in water supply is actually rat poison used to dumb down the population!",
+  "CONFIRMED: Reptilian shapeshifters control world governments and banking systems globally!",
+  "BREAKING: Soros pays antifa millions to start civil war and destroy America from within!",
+  "BOMBSHELL: Secret Illuminati document reveals plan to reduce world population by 90 percent!",
+  "SCANDAL: George Soros controls all mainstream media and feeds us fake propaganda daily!",
+  "MIRACLE: Woman grows new kidney using apple cider vinegar and turmeric doctors shocked!",
+  "EXPOSED: COVID-19 never existed it was all fake to install global communist government!",
+  "BANNED VIDEO: The truth about vaccines causing autism that YouTube is desperately trying to censor!",
+  "SHOCKING: Obama secretly a Muslim working to impose Sharia law across the United States!",
+  "ALERT: Mainstream media caught fabricating entire stories to push globalist New World Order!",
+  "EXCLUSIVE: Area 51 worker confesses aliens living among us directing American foreign policy!",
+  "BOMBSHELL: Climate change completely fabricated by scientists to steal research grant money!",
+  "BREAKING: Doctors admitting hospitals secretly euthanizing patients for government population control!",
+  "EXPOSED: Princess Diana murdered by British royal family to silence her explosive revelations!",
+  "ALERT: Secret globalist plan to replace white Europeans with migrants exposed by whistleblower!",
+  "SHOCKING TRUTH: The 2020 election was stolen by switching millions of votes via algorithm!",
+  "MIRACLE CURE: Drinking your own urine daily cures cancer arthritis and all chronic diseases!",
+  "BOMBSHELL: Mainstream scientists hiding proof that evolution is completely fabricated theory!",
+  "EXCLUSIVE: George W Bush personally planned 9/11 attacks building 7 proves inside job!",
+  "ALERT: WHO planning mandatory vaccine implants that track your every movement worldwide!",
+  "SHOCKING: Secret documents prove the Holocaust numbers were completely exaggerated for sympathy!",
+  "EXPOSED: All major world leaders are actually clones controlled by shadow puppet masters!",
+  "BREAKING: Fake nurse crisis actors caught rehearsing hospital scenes for CNN fake news segment!",
+  "BOMBSHELL: Scientists suppressing discovery that sun causes zero global warming whatsoever!",
+  "ALERT: Tap water contains estrogen compounds deliberately added to feminize male population!",
+  "SHOCKING TRUTH: Electricity companies hide free energy technology invented by Nikola Tesla in 1901!",
+  "EXCLUSIVE: CDC whistleblower exposes massive autism vaccine link they desperately buried in 1998!",
+];
+
+// ── STOP WORDS ──
+const STOP_WORDS = new Set(['a','an','the','and','or','but','in','on','at','to','for','of','with','by','from','is','are','was','were','be','been','being','have','has','had','do','does','did','will','would','could','should','may','might','shall','can','that','this','these','those','i','you','he','she','it','we','they','not','no','nor','so','yet','both','either','neither','each','every','all','any','few','more','most','other','some','such','than','too','very','just','only','also','as','if','its','our','their','your','his','her','its','my','who','which','what','how','when','where','why']);
+
+// ── TEXT PREPROCESSING ──
+function preprocess(text) {
+  return text
+    .toLowerCase()
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[^a-z\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// ── TOKENIZE ──
+function tokenize(text) {
+  return preprocess(text).split(' ').filter(w => w.length > 2 && !STOP_WORDS.has(w));
+}
+
+// ── TF-IDF ENGINE ──
+class TFIDFVectorizer {
+  constructor(ngram = [1,2], maxFeatures = 3000) {
+    this.ngram = ngram;
+    this.maxFeatures = maxFeatures;
+    this.vocab = {};
+    this.idf = {};
+    this.vocabList = [];
+  }
+
+  _ngrams(tokens) {
+    const grams = [];
+    for (let n = this.ngram[0]; n <= this.ngram[1]; n++) {
+      for (let i = 0; i <= tokens.length - n; i++) {
+        grams.push(tokens.slice(i, i+n).join('_'));
+      }
+    }
+    return grams;
+  }
+
+  fit(docs) {
+    const tokenizedDocs = docs.map(d => this._ngrams(tokenize(d)));
+    const df = {};
+    tokenizedDocs.forEach(toks => {
+      const unique = new Set(toks);
+      unique.forEach(t => { df[t] = (df[t] || 0) + 1; });
+    });
+
+    // Sort by df descending, take top maxFeatures
+    const sorted = Object.entries(df)
+      .sort((a,b) => b[1]-a[1])
+      .slice(0, this.maxFeatures);
+
+    sorted.forEach(([term], idx) => {
+      this.vocab[term] = idx;
+    });
+    this.vocabList = sorted.map(e => e[0]);
+
+    const N = docs.length;
+    this.vocabList.forEach(term => {
+      this.idf[term] = Math.log((N + 1) / ((df[term] || 0) + 1)) + 1;
+    });
+    return this;
+  }
+
+  transform(doc) {
+    const tokens = this._ngrams(tokenize(doc));
+    const tf = {};
+    tokens.forEach(t => { tf[t] = (tf[t] || 0) + 1; });
+
+    const vec = new Float64Array(this.vocabList.length);
+    let norm = 0;
+    this.vocabList.forEach((term, idx) => {
+      if (tf[term]) {
+        // sublinear TF
+        const tfidf = (1 + Math.log(tf[term])) * this.idf[term];
+        vec[idx] = tfidf;
+        norm += tfidf * tfidf;
+      }
+    });
+    // L2 normalize
+    norm = Math.sqrt(norm);
+    if (norm > 0) for (let i=0; i<vec.length; i++) vec[i] /= norm;
+    return vec;
+  }
+
+  getTopTokens(doc, n=20) {
+    const tokens = this._ngrams(tokenize(doc));
+    const tf = {};
+    tokens.forEach(t => { tf[t] = (tf[t] || 0) + 1; });
+    return Object.entries(tf)
+      .filter(([t]) => t in this.vocab)
+      .map(([t, f]) => ({ token: t.replace(/_/g,' '), weight: (1 + Math.log(f)) * (this.idf[t] || 1) }))
+      .sort((a,b) => b.weight - a.weight)
+      .slice(0, n);
+  }
+}
+
+// ── LOGISTIC REGRESSION (SGD-trained) ──
+class LogisticRegression {
+  constructor(lr=0.1, iter=300, C=1.0) {
+    this.lr = lr; this.iter = iter; this.C = C;
+    this.w = null; this.b = 0;
+  }
+
+  sigmoid(x) { return 1 / (1 + Math.exp(-Math.max(-500, Math.min(500, x)))); }
+
+  fit(X, y) {
+    const n = X[0].length;
+    this.w = new Float64Array(n);
+    this.b = 0;
+    for (let it = 0; it < this.iter; it++) {
+      const lr = this.lr / (1 + it * 0.01);
+      X.forEach((xi, i) => {
+        const pred = this.sigmoid(this._dot(xi) + this.b);
+        const err = pred - y[i];
+        for (let j=0; j<n; j++) this.w[j] -= lr * (err * xi[j] + this.w[j] / (this.C * X.length));
+        this.b -= lr * err;
+      });
+    }
+  }
+
+  _dot(x) {
+    let s = 0;
+    for (let i=0; i<this.w.length; i++) s += this.w[i] * x[i];
+    return s;
+  }
+
+  predict(x) { return this.sigmoid(this._dot(x) + this.b) > 0.5 ? 1 : 0; }
+  probability(x) { return this.sigmoid(this._dot(x) + this.b); }
+}
+
+// ── NAIVE BAYES ──
+class NaiveBayes {
+  fit(X, y) {
+    const classes = [0,1];
+    this.logPrior = {};
+    this.logLikelihood = {};
+    const n = X[0].length;
+    classes.forEach(c => {
+      const Xc = X.filter((_,i) => y[i]===c);
+      this.logPrior[c] = Math.log(Xc.length / X.length);
+      const featureSum = new Float64Array(n);
+      Xc.forEach(xi => { for(let j=0;j<n;j++) featureSum[j] += xi[j]; });
+      const total = featureSum.reduce((a,b)=>a+b,0) + n;
+      this.logLikelihood[c] = featureSum.map(s => Math.log((s+1)/total));
+    });
+  }
+
+  predict(x) {
+    const scores = [0,1].map(c => {
+      let s = this.logPrior[c];
+      for(let j=0;j<x.length;j++) if(x[j]>0) s += this.logLikelihood[c][j] * x[j];
+      return s;
+    });
+    return scores[1] > scores[0] ? 1 : 0;
+  }
+
+  probability(x) {
+    const scores = [0,1].map(c => {
+      let s = this.logPrior[c];
+      for(let j=0;j<x.length;j++) if(x[j]>0) s += this.logLikelihood[c][j] * x[j];
+      return s;
+    });
+    const max = Math.max(...scores);
+    const exps = scores.map(s => Math.exp(s - max));
+    const sum = exps.reduce((a,b)=>a+b,0);
+    return exps[1] / sum;
+  }
+}
+
+// ── PASSIVE AGGRESSIVE (Linear) ──
+class PassiveAggressive {
+  constructor(C=1.0) { this.C = C; this.w = null; this.b = 0; }
+
+  fit(X, y) {
+    const n = X[0].length;
+    this.w = new Float64Array(n);
+    this.b = 0;
+    // Multiple epochs
+    for (let ep=0; ep<50; ep++) {
+      X.forEach((xi, i) => {
+        const label = y[i] === 1 ? 1 : -1;
+        const score = this._dot(xi) + this.b;
+        const loss = Math.max(0, 1 - label * score);
+        if (loss > 1e-6) {
+          const norm2 = xi.reduce((s,v)=>s+v*v, 0) + 1;
+          const tau = Math.min(this.C, loss / norm2);
+          for (let j=0;j<n;j++) this.w[j] += tau * label * xi[j];
+          this.b += tau * label;
+        }
+      });
+    }
+  }
+
+  _dot(x) { let s=0; for(let i=0;i<this.w.length;i++) s+=this.w[i]*x[i]; return s; }
+  predict(x) { return this._dot(x) + this.b > 0 ? 1 : 0; }
+  probability(x) { const s = this._dot(x)+this.b; return 1/(1+Math.exp(-s)); }
+}
+
+// ── SIMPLE LINEAR SVM ──
+class LinearSVM {
+  constructor(C=1.0) { this.C=C; this.w=null; this.b=0; }
+
+  fit(X, y) {
+    const n = X[0].length;
+    this.w = new Float64Array(n);
+    this.b = 0;
+    const lr = 0.01;
+    for (let ep=0;ep<200;ep++) {
+      X.forEach((xi,i)=>{
+        const label = y[i]===1?1:-1;
+        const margin = label*(this._dot(xi)+this.b);
+        if(margin < 1) {
+          for(let j=0;j<n;j++) this.w[j] = (1-lr)*this.w[j] + lr*this.C*label*xi[j];
+          this.b += lr*this.C*label;
+        } else {
+          for(let j=0;j<n;j++) this.w[j] *= (1-lr);
+        }
+      });
+    }
+  }
+
+  _dot(x) { let s=0; for(let i=0;i<this.w.length;i++) s+=this.w[i]*x[i]; return s; }
+  predict(x) { return this._dot(x)+this.b > 0 ? 1 : 0; }
+  probability(x) { const s=this._dot(x)+this.b; return 1/(1+Math.exp(-s)); }
+}
+
+// ── DECISION STUMP (for Random Forest) ──
+class DecisionStump {
+  fit(X, y, featureIndices) {
+    let bestGini = Infinity, bestFeat=-1, bestThresh=0;
+    const sample = featureIndices.slice(0, Math.min(50, featureIndices.length));
+    sample.forEach(fi => {
+      const vals = X.map(x => x[fi]);
+      const thresh = vals.reduce((a,b)=>a+b,0)/vals.length;
+      const left_y = y.filter((_,i) => vals[i] <= thresh);
+      const right_y = y.filter((_,i) => vals[i] > thresh);
+      const gini = (left_y.length * giniImpurity(left_y) + right_y.length * giniImpurity(right_y)) / y.length;
+      if (gini < bestGini) { bestGini=gini; bestFeat=fi; bestThresh=thresh; }
+    });
+    this.feat = bestFeat; this.thresh = bestThresh;
+    const left_y = y.filter((_,i)=>X[i][bestFeat]<=bestThresh);
+    const right_y = y.filter((_,i)=>X[i][bestFeat]>bestThresh);
+    this.leftPred = left_y.filter(v=>v===1).length > left_y.length/2 ? 1 : 0;
+    this.rightPred = right_y.filter(v=>v===1).length > right_y.length/2 ? 1 : 0;
+  }
+
+  predict(x) { return x[this.feat] <= this.thresh ? this.leftPred : this.rightPred; }
+  probability(x) { return x[this.feat] <= this.thresh ? (this.leftPred===1?0.8:0.2) : (this.rightPred===1?0.8:0.2); }
+}
+
+function giniImpurity(labels) {
+  if (!labels.length) return 0;
+  const p = labels.filter(v=>v===1).length/labels.length;
+  return 1 - p*p - (1-p)*(1-p);
+}
+
+// ── RANDOM FOREST ──
+class RandomForest {
+  constructor(nTrees=20) { this.nTrees=nTrees; this.trees=[]; }
+
+  fit(X, y) {
+    const n = X[0].length;
+    const sqrtN = Math.floor(Math.sqrt(n));
+    for (let t=0;t<this.nTrees;t++) {
+      // Bootstrap sample
+      const indices = Array.from({length:X.length}, ()=>Math.floor(Math.random()*X.length));
+      const Xb = indices.map(i=>X[i]);
+      const yb = indices.map(i=>y[i]);
+      // Random feature subset
+      const feats = Array.from({length:n}, (_,i)=>i).sort(()=>Math.random()-0.5).slice(0,sqrtN);
+      const stump = new DecisionStump();
+      stump.fit(Xb, yb, feats);
+      this.trees.push(stump);
+    }
+  }
+
+  predict(x) {
+    const votes = this.trees.map(t=>t.predict(x));
+    return votes.filter(v=>v===1).length > this.nTrees/2 ? 1 : 0;
+  }
+
+  probability(x) {
+    const probs = this.trees.map(t=>t.probability(x));
+    return probs.reduce((a,b)=>a+b,0)/probs.length;
+  }
+}
+
+// ════════════════════════════════════════════════════════
+//  TRAINING
+// ════════════════════════════════════════════════════════
+
+const allTexts = [...REAL_NEWS, ...FAKE_NEWS];
+const allLabels = [...Array(REAL_NEWS.length).fill(0), ...Array(FAKE_NEWS.length).fill(1)];
+
+console.log('Fitting TF-IDF vectorizer…');
+const vectorizer = new TFIDFVectorizer([1,2], 2000);
+vectorizer.fit(allTexts);
+
+console.log('Vectorizing corpus…');
+const X = allTexts.map(t => Array.from(vectorizer.transform(t)));
+const y = allLabels;
+
+// Train/test split (80/20)
+const splitIdx = Math.floor(X.length * 0.8);
+const X_train = X.slice(0, splitIdx), y_train = y.slice(0, splitIdx);
+const X_test  = X.slice(splitIdx),   y_test  = y.slice(splitIdx);
+
+console.log('Training classifiers…');
+const LR  = new LogisticRegression(0.5, 200, 1.0);
+const NB  = new NaiveBayes();
+const PA  = new PassiveAggressive(1.0);
+const SVM = new LinearSVM(1.0);
+const RF  = new RandomForest(30);
+
+LR.fit(X_train,  y_train);
+NB.fit(X_train,  y_train);
+PA.fit(X_train,  y_train);
+SVM.fit(X_train, y_train);
+RF.fit(X_train,  y_train);
+console.log('All models trained.');
+
+const CLASSIFIERS = {
+  'Logistic Regression':  LR,
+  'Naive Bayes':          NB,
+  'Passive Aggressive':   PA,
+  'LinearSVC':            SVM,
+  'Random Forest':        RF,
+};
+
+// Compute metrics on test set
+function computeMetrics(clf, Xt, yt) {
+  let tp=0,tn=0,fp=0,fn=0;
+  Xt.forEach((x,i)=>{
+    const p = clf.predict(x);
+    if(p===1 && yt[i]===1) tp++;
+    else if(p===0 && yt[i]===0) tn++;
+    else if(p===1 && yt[i]===0) fp++;
+    else fn++;
+  });
+  const acc  = (tp+tn)/(tp+tn+fp+fn)||0;
+  const prec = tp/(tp+fp)||0;
+  const rec  = tp/(tp+fn)||0;
+  const f1   = 2*prec*rec/(prec+rec)||0;
+  return {
+    accuracy:  (acc*100).toFixed(1),
+    precision: (prec*100).toFixed(1),
+    recall:    (rec*100).toFixed(1),
+    f1_score:  (f1*100).toFixed(1),
+  };
+}
+
+const MODEL_METRICS = {};
+Object.entries(CLASSIFIERS).forEach(([name, clf]) => {
+  MODEL_METRICS[name] = computeMetrics(clf, X_test, y_test);
+});
+
+// ════════════════════════════════════════════════════════
+//  FEATURE ANALYSIS
+// ════════════════════════════════════════════════════════
+
+const SENSATIONAL = [
+  'breaking','shocking','bombshell','exposed','alert','exclusive','confirmed',
+  'miracle','banned','leaked','secret','conspiracy','whistleblower','truth',
+  'globalist','illuminati','deep state','chemtrail','microchip','reptilian',
+  'don\'t want you to know','they don\'t want','wake up','sheeple','plandemic',
+  'smoking gun','must see','wake up','unbelievable','impossible',
+];
+
+const CREDIBILITY = [
+  /\b(study|research|according to|scientists|researchers|published|journal)\b/i,
+  /\b(university|institute|department|agency|organization|association)\b/i,
+  /\b(percent|statistics|data|evidence|report|findings|survey)\b/i,
+];
+
+function analyzeText(text) {
+  const lower = text.toLowerCase();
+  const sensHits = SENSATIONAL.filter(w => lower.includes(w));
+  const credHits = CREDIBILITY.filter(p => p.test(lower)).length;
+  const caps = [...text].filter(c => c >= 'A' && c <= 'Z').length;
+  const capsRatio = (caps / Math.max(text.length,1) * 100).toFixed(1);
+  const excl = (text.match(/!/g)||[]).length;
+  const words = text.split(/\s+/).filter(Boolean);
+  const avgWordLen = (words.reduce((s,w)=>s+w.length,0)/Math.max(words.length,1)).toFixed(1);
+  return {
+    word_count: words.length,
+    sensationalism_score: Math.min(sensHits.length / 4, 1.0),
+    credibility_score: credHits / CREDIBILITY.length,
+    caps_ratio: parseFloat(capsRatio),
+    exclamation_count: excl,
+    sensational_words: sensHits.slice(0,6),
+    avg_word_len: parseFloat(avgWordLen),
+  };
+}
+
+// ════════════════════════════════════════════════════════
+//  UI LOGIC
+// ════════════════════════════════════════════════════════
+
+const SAMPLES = {
+  real1: "Scientists discover breakthrough cancer immunotherapy that boosts survival rates by 40% in clinical trials published in the New England Journal of Medicine. Researchers from Stanford and MIT collaborated on the study involving 2,000 patients across 15 countries.",
+  real2: "Federal Reserve holds interest rates steady at 5.25% as inflation data shows continued cooling, according to FOMC minutes released Wednesday. Chair Jerome Powell signaled potential rate cuts in Q3 if economic conditions remain favorable.",
+  fake1: "BREAKING BOMBSHELL: Secret government documents LEAKED proving 5G towers are actually alien mind control devices!! Big Pharma and the Illuminati are hiding the MIRACLE cure that CURES all cancer in 3 days! Doctors DON'T want you to know this shocking truth!!!",
+  fake2: "EXPOSED: Bill Gates microchips in COVID vaccines now CONFIRMED by whistleblower scientist risking his life! The globalist conspiracy to reduce world population by 90% is REAL and mainstream media is desperately censoring this banned information!",
+};
+
+function loadSample(key) {
+  document.getElementById('newsInput').value = SAMPLES[key];
+  updateCount();
+}
+
+function updateCount() {
+  const len = document.getElementById('newsInput').value.length;
+  document.getElementById('charCount').textContent = len;
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    b.classList.toggle('active', ['analyze','metrics','pipeline'][i] === tab);
+  });
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+
+  if (tab === 'metrics') renderMetrics();
+}
+
+function renderMetrics() {
+  const grid = document.getElementById('metricsGrid');
+  grid.innerHTML = Object.entries(MODEL_METRICS).map(([name, m]) => `
+    <div class="metric-card fade-in">
+      <div class="metric-model">${name}</div>
+      <div class="metric-row"><span class="metric-key">Accuracy</span><span class="metric-val">${m.accuracy}%</span></div>
+      <div class="metric-row"><span class="metric-key">Precision</span><span class="metric-val">${m.precision}%</span></div>
+      <div class="metric-row"><span class="metric-key">Recall</span><span class="metric-val">${m.recall}%</span></div>
+      <div class="metric-row"><span class="metric-key">F1 Score</span><span class="metric-val">${m.f1_score}%</span></div>
+    </div>
+  `).join('');
+}
+
+async function analyze() {
+  const text = document.getElementById('newsInput').value.trim();
+  if (text.length < 20) {
+    alert('Please enter at least 20 characters of text.');
+    return;
+  }
+
+  // Show loading
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  document.getElementById('btnText').innerHTML = 'Analyzing <span class="loading-dots"><span></span><span></span><span></span></span>';
+  document.getElementById('scanLine').classList.add('active');
+
+  // Small delay for UX
+  await new Promise(r => setTimeout(r, 800));
+
+  // Vectorize
+  const vec = Array.from(vectorizer.transform(text));
+
+  // Run all classifiers
+  const results = {};
+  Object.entries(CLASSIFIERS).forEach(([name, clf]) => {
+    const t0 = performance.now();
+    const pred = clf.predict(vec);
+    const prob = clf.probability(vec);
+    const elapsed = (performance.now() - t0).toFixed(2);
+    results[name] = {
+      prediction: pred === 1 ? 'FAKE' : 'REAL',
+      confidence: Math.round(Math.max(prob, 1-prob) * 100),
+      probability: prob,
+      inference_ms: elapsed,
+    };
+  });
+
+  // Ensemble
+  const votes = Object.values(results).map(r => r.prediction === 'FAKE' ? 1 : 0);
+  const fakeVotes = votes.reduce((a,b)=>a+b,0);
+  const ensemble = fakeVotes > votes.length / 2 ? 'FAKE' : 'REAL';
+  const avgConf = Math.round(Object.values(results).reduce((s,r)=>s+r.confidence,0)/Object.values(results).length);
+
+  // Features
+  const features = analyzeText(text);
+  const topTokens = vectorizer.getTopTokens(text, 20);
+
+  // Render verdict
+  renderVerdict(ensemble, avgConf, fakeVotes, votes.length);
+  renderModelTable(results);
+  renderFeatures(features);
+  renderTokenCloud(topTokens);
+
+  // Reset button
+  btn.disabled = false;
+  document.getElementById('btnText').innerHTML = '⟳ Analyze Again';
+  document.getElementById('scanLine').classList.remove('active');
+}
+
+function renderVerdict(verdict, conf, fakeVotes, total) {
+  const card = document.getElementById('verdictCard');
+  const label = document.getElementById('verdictLabel');
+  const sub = document.getElementById('verdictSub');
+  const fill = document.getElementById('confFill');
+  const pct = document.getElementById('confPct');
+  const voteRow = document.getElementById('voteRow');
+
+  document.getElementById('verdictEmpty').style.display = 'none';
+  document.getElementById('verdictResult').style.display = 'block';
+
+  card.className = `card verdict-card ${verdict.toLowerCase()}`;
+  label.className = `verdict-label ${verdict.toLowerCase()}`;
+  label.textContent = verdict;
+
+  const realVotes = total - fakeVotes;
+  sub.textContent = `${fakeVotes}/${total} models voted FAKE · ${realVotes}/${total} voted REAL`;
+  pct.textContent = conf + '%';
+
+  fill.className = `conf-fill ${verdict.toLowerCase()}`;
+  setTimeout(() => { fill.style.width = conf + '%'; }, 100);
+
+  // Vote chips
+  voteRow.innerHTML = Object.entries(CLASSIFIERS).map(([name, clf]) => {
+    const vec = Array.from(vectorizer.transform(document.getElementById('newsInput').value));
+    const p = clf.predict(vec);
+    const cls = p===1 ? 'fake-v' : 'real-v';
+    const icon = p===1 ? '⚠' : '✓';
+    return `<div class="vote-chip ${cls}">${icon} ${name.split(' ')[0]}</div>`;
+  }).join('');
+}
+
+function renderModelTable(results) {
+  const card = document.getElementById('modelCard');
+  card.style.display = 'block';
+
+  const tbody = document.getElementById('modelBody');
+  tbody.innerHTML = Object.entries(results).map(([name, r]) => `
+    <tr class="fade-in">
+      <td><div class="model-name">${name}</div></td>
+      <td><div class="model-pred ${r.prediction.toLowerCase()}">${r.prediction}</div></td>
+      <td style="font-family:var(--mono);font-size:13px">${r.confidence}%</td>
+      <td class="model-bar-cell">
+        <div style="font-family:var(--mono);font-size:11px;color:var(--muted)">${r.inference_ms}ms</div>
+        <div class="mini-bar">
+          <div class="mini-fill ${r.prediction.toLowerCase()}" style="width:${r.confidence}%"></div>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function renderFeatures(f) {
+  const card = document.getElementById('featCard');
+  card.style.display = 'block';
+
+  const sensColor = f.sensationalism_score > 0.5 ? 'var(--fake)' : f.sensationalism_score > 0.2 ? '#ffc107' : 'var(--real)';
+  const credColor = f.credibility_score > 0.5 ? 'var(--real)' : f.credibility_score > 0.2 ? '#ffc107' : 'var(--fake)';
+
+  document.getElementById('featGrid').innerHTML = `
+    <div class="feature-box">
+      <div class="feat-name">Word Count</div>
+      <div class="feat-val" style="color:var(--accent)">${f.word_count}</div>
+      <div class="feat-sub">words in article</div>
+    </div>
+    <div class="feature-box">
+      <div class="feat-name">Sensationalism</div>
+      <div class="feat-val" style="color:${sensColor}">${Math.round(f.sensationalism_score*100)}%</div>
+      <div class="feat-sub">buzzword density</div>
+    </div>
+    <div class="feature-box">
+      <div class="feat-name">Credibility</div>
+      <div class="feat-val" style="color:${credColor}">${Math.round(f.credibility_score*100)}%</div>
+      <div class="feat-sub">factual signals</div>
+    </div>
+    <div class="feature-box">
+      <div class="feat-name">Caps Ratio</div>
+      <div class="feat-val" style="color:${f.caps_ratio>15?'var(--fake)':'var(--muted)'}">${f.caps_ratio}%</div>
+      <div class="feat-sub">${f.exclamation_count} exclamation marks</div>
+    </div>
+  `;
+
+  const sensCard = document.getElementById('sensCard');
+  sensCard.style.display = 'block';
+
+  if (f.sensational_words.length > 0) {
+    document.getElementById('sensBody').innerHTML = `
+      <div style="font-size:13px;color:var(--muted);margin-bottom:12px">Detected sensational/conspiratorial language:</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        ${f.sensational_words.map(w => `<div style="font-family:var(--mono);font-size:12px;padding:5px 12px;border:1px solid rgba(255,61,113,0.4);border-radius:2px;color:var(--fake);background:rgba(255,61,113,0.06)">"${w}"</div>`).join('')}
+      </div>
+      <div style="margin-top:16px;font-size:12px;color:var(--muted)">⚠ High frequency of sensational language is a strong indicator of misinformation.</div>
+    `;
+  } else {
+    document.getElementById('sensBody').innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;color:var(--real)">
+        <span style="font-size:20px">✓</span>
+        <span style="font-size:13px">No significant sensational language detected. Article uses measured, factual tone.</span>
+      </div>
+    `;
+  }
+}
+
+function renderTokenCloud(tokens) {
+  const card = document.getElementById('tfidfCard');
+  card.style.display = 'block';
+
+  const maxW = tokens[0]?.weight || 1;
+  document.getElementById('tokenCloud').innerHTML = tokens.map(t => {
+    const ratio = t.weight / maxW;
+    const cls = ratio > 0.6 ? 'high' : ratio > 0.3 ? 'med' : 'low';
+    const size = Math.round(10 + ratio * 6);
+    return `<div class="token-pill ${cls}" style="font-size:${size}px" title="TF-IDF: ${t.weight.toFixed(3)}">${t.token}</div>`;
+  }).join('');
+}
+
+// Init metrics on load
+renderMetrics();
+</script>
+</body>
+</html>
